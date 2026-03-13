@@ -1,0 +1,1629 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FleetView - Truck & Volume Analysis per Plant</title>
+    <!-- SheetJS library for parsing Excel -->
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+            font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        }
+        body {
+            background: #f5f5f5;
+            margin: 0;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            padding: 0;
+            position: relative;
+            overflow-y: auto;
+        }
+        .container {
+            width: 100%;
+            min-height: 100vh;
+            background: white;
+            padding: 16px 30px 32px 30px;
+            margin-left: 40px;
+            transition: margin-left 0.3s ease;
+            overflow-y: visible;
+        }
+        .container.sidebar-open {
+            margin-left: 200px;
+        }
+        
+        /* Sidebar */
+        .sidebar {
+            position: fixed;
+            left: 0;
+            top: 0;
+            height: 100vh;
+            width: 40px;
+            background: #b91c1c;
+            box-shadow: 4px 0 20px rgba(180, 0, 0, 0.15);
+            transition: width 0.3s ease;
+            z-index: 1000;
+            border-radius: 0 16px 16px 0;
+            overflow: hidden;
+        }
+        .sidebar.expanded {
+            width: 200px;
+        }
+        .sidebar-toggle {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 40px;
+            cursor: pointer;
+            background: #b91c1c;
+            color: white;
+            font-size: 18px;
+            border-radius: 0 16px 16px 0;
+        }
+        .sidebar-content {
+            padding: 12px 8px;
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity 0.2s ease;
+            height: calc(100vh - 40px);
+            overflow-y: auto;
+            background: #b91c1c;
+        }
+        .sidebar.expanded .sidebar-content {
+            opacity: 1;
+            visibility: visible;
+        }
+        .sidebar-item {
+            margin-bottom: 16px;
+            background: #d32f2f;
+            border-radius: 14px;
+            padding: 10px;
+        }
+        .sidebar-item h3 {
+            margin: 0 0 8px 0;
+            color: white;
+            font-size: 0.8rem;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+        .sidebar-item h3 span {
+            font-size: 0.9rem;
+        }
+        .upload-btn-sidebar {
+            background: white;
+            color: #b91c1c;
+            border: none;
+            border-radius: 40px;
+            padding: 6px 10px;
+            font-weight: 600;
+            font-size: 0.8rem;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            width: 100%;
+            justify-content: center;
+            transition: 0.2s;
+        }
+        .upload-btn-sidebar:hover {
+            background: #ffe5e5;
+        }
+        .filter-group {
+            margin-bottom: 10px;
+        }
+        .filter-group label {
+            display: block;
+            margin-bottom: 3px;
+            color: white;
+            font-weight: 500;
+            font-size: 0.75rem;
+        }
+        .filter-group input, .filter-group select {
+            width: 100%;
+            padding: 5px 8px;
+            border: 1px solid white;
+            border-radius: 40px;
+            font-size: 0.8rem;
+            background: white;
+            color: #333;
+        }
+        .plant-select-container {
+            max-height: 130px;
+            overflow-y: auto;
+            border: 1px solid white;
+            border-radius: 14px;
+            padding: 6px;
+            background: white;
+        }
+        .plant-select-item {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 3px 0;
+            font-size: 0.8rem;
+            color: #333;
+        }
+        .plant-select-actions {
+            display: flex;
+            gap: 4px;
+            margin-bottom: 6px;
+        }
+        .plant-select-actions button {
+            flex: 1;
+            padding: 4px;
+            border: none;
+            border-radius: 30px;
+            font-size: 0.7rem;
+            font-weight: 600;
+            cursor: pointer;
+            background: white;
+            color: #b91c1c;
+        }
+        .filter-actions {
+            display: flex;
+            gap: 6px;
+            margin-top: 12px;
+        }
+        .filter-actions button {
+            flex: 1;
+            padding: 6px;
+            border: none;
+            border-radius: 40px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: 0.2s;
+            font-size: 0.75rem;
+        }
+        .btn-primary {
+            background: white;
+            color: #b91c1c;
+        }
+        .btn-primary:hover {
+            background: #ffe5e5;
+        }
+        .btn-secondary {
+            background: #d32f2f;
+            border: 1px solid white;
+            color: white;
+        }
+        .btn-secondary:hover {
+            background: #b91c1c;
+        }
+        .truck-filter {
+            display: flex;
+            gap: 4px;
+            margin-top: 6px;
+        }
+        .truck-filter-btn {
+            flex: 1;
+            padding: 4px 0;
+            border: 1px solid white;
+            border-radius: 40px;
+            background: #d32f2f;
+            color: white;
+            font-weight: 500;
+            font-size: 0.7rem;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+        .truck-filter-btn.active {
+            background: white;
+            color: #b91c1c;
+            border-color: white;
+        }
+        
+        /* Header */
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 12px;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        .title-section h1 {
+            font-size: 1.6rem;
+            font-weight: 700;
+            background: linear-gradient(135deg, #7f1d1d, #b91c1c);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin: 0;
+            letter-spacing: -0.01em;
+        }
+        .title-section .subtitle {
+            font-size: 0.9rem;
+            color: #666;
+            margin-top: 4px;
+        }
+        
+        /* File info */
+        .file-info {
+            background: #f8f8f8;
+            border-radius: 40px;
+            padding: 6px 16px;
+            margin: 0 0 12px 0;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+            border: 1px solid #e0e0e0;
+        }
+        .file-name {
+            background: #b91c1c;
+            padding: 4px 14px;
+            border-radius: 40px;
+            font-weight: 600;
+            color: white;
+            font-size: 0.85rem;
+        }
+        .badge {
+            background: #b91c1c;
+            color: white;
+            padding: 4px 12px;
+            border-radius: 40px;
+            font-size: 0.8rem;
+            font-weight: 500;
+        }
+        .reset-btn {
+            margin-left: auto;
+            background: #b91c1c;
+            border: 1.5px solid #b91c1c;
+            border-radius: 40px;
+            padding: 4px 16px;
+            cursor: pointer;
+            color: white;
+            font-weight: 600;
+            transition: 0.2s;
+            font-size: 0.85rem;
+        }
+        .reset-btn:hover {
+            background: #991b1b;
+            border-color: #991b1b;
+        }
+        
+        /* Summary cards */
+        .summary-cards {
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin: 16px 0 16px;
+        }
+        .card {
+            background: white;
+            border-radius: 24px;
+            padding: 12px 18px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+            border: 1px solid #e0e0e0;
+            flex: 1 1 140px;
+        }
+        .card .label {
+            color: #666;
+            font-weight: 600;
+            text-transform: uppercase;
+            font-size: 0.65rem;
+            letter-spacing: 0.3px;
+        }
+        .card .value {
+            font-size: 1.6rem;
+            font-weight: 800;
+            color: #b91c1c;
+            line-height: 1.2;
+        }
+        
+        /* Tabs */
+        .tabs-container {
+            overflow-x: auto;
+            margin: 12px 0 16px;
+            white-space: nowrap;
+            padding-bottom: 5px;
+        }
+        .tabs {
+            display: inline-flex;
+            gap: 6px;
+            border-bottom: 2px solid #b91c1c;
+        }
+        .tab {
+            padding: 8px 16px;
+            font-weight: 700;
+            color: #666;
+            cursor: pointer;
+            border-radius: 30px 30px 0 0;
+            transition: 0.2s;
+            font-size: 0.9rem;
+            white-space: nowrap;
+        }
+        .tab.active {
+            background: #b91c1c;
+            color: white;
+            box-shadow: 0 4px 12px #b91c1c80;
+        }
+        
+        /* Export button style */
+        .export-btn {
+            background: white;
+            border: 2px solid #b91c1c;
+            color: #b91c1c;
+            padding: 6px 20px;
+            border-radius: 40px;
+            font-weight: 700;
+            font-size: 0.85rem;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            margin: 0 0 12px 0;
+            transition: 0.2s;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+        }
+        .export-btn:hover {
+            background: #b91c1c;
+            color: white;
+        }
+        .export-btn span {
+            font-size: 1.1rem;
+        }
+        
+        /* Tables */
+        .table-wrapper {
+            overflow-x: auto;
+            border-radius: 24px;
+            border: 1px solid #e0e0e0;
+            background: white;
+            margin-top: 8px;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.05);
+            overflow-y: visible;
+        }
+        .detail-table-wrapper {
+            overflow-x: auto;
+            border-radius: 24px;
+            border: 1px solid #e0e0e0;
+            background: white;
+            margin-top: 20px;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.05);
+            overflow-y: visible;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.9rem;
+            min-width: 800px;
+            background: white;
+        }
+        th {
+            background: #fafafa;
+            color: #b91c1c;
+            font-weight: 700;
+            padding: 14px 10px;
+            text-align: left;
+            border-bottom: 2px solid #b91c1c;
+            position: sticky;
+            top: 0;
+            z-index: 10;
+        }
+        td {
+            padding: 12px 10px;
+            border-bottom: 1px solid #e0e0e0;
+            color: #333;
+            text-align: right;
+            vertical-align: top;
+        }
+        td:first-child {
+            text-align: left;
+            font-weight: 700;
+            background-color: #fafafa;
+            position: sticky;
+            left: 0;
+            z-index: 5;
+        }
+        .detail-table td {
+            text-align: left;
+            white-space: pre-line;
+            line-height: 1.5;
+        }
+        .detail-table td:first-child {
+            background-color: #fafafa;
+            font-weight: 700;
+        }
+        .detail-table th {
+            background: #b91c1c;
+            color: white;
+            text-align: center;
+        }
+        tr.total-row td {
+            background-color: #fff0f0;
+            font-weight: 800;
+            border-top: 2px solid #b91c1c;
+            border-bottom: 2px solid #b91c1c;
+            color: #b91c1c;
+        }
+        tr.total-row td:first-child {
+            background-color: #ffe5e5;
+        }
+        /* Highlight colors */
+        td.highlight-green {
+            background-color: #c8e6c9 !important;
+            color: #2e7d32;
+            font-weight: 700;
+        }
+        td.highlight-yellow {
+            background-color: #ffecb3 !important;
+            color: #b45309;
+            font-weight: 600;
+        }
+        td.highlight-red {
+            background-color: #ffcdd2 !important;
+            color: #b71c1c;
+            font-weight: 600;
+        }
+        td.load-highlight-green {
+            background-color: #c8e6c9 !important;
+            color: #2e7d32;
+            font-weight: 700;
+        }
+        td.load-highlight-yellow {
+            background-color: #ffecb3 !important;
+            color: #b45309;
+            font-weight: 600;
+        }
+        td.load-highlight-red {
+            background-color: #ffcdd2 !important;
+            color: #b71c1c;
+            font-weight: 600;
+        }
+        
+        /* Section title for detail */
+        .detail-title {
+            margin: 20px 0 10px 0;
+            font-size: 1.1rem;
+            font-weight: 700;
+            color: #b91c1c;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .detail-title span {
+            font-size: 1.2rem;
+        }
+        
+        /* Loading */
+        .loading {
+            display: inline-block;
+            width: 16px;
+            height: 16px;
+            border: 3px solid rgba(185, 28, 28, 0.3);
+            border-radius: 50%;
+            border-top-color: #b91c1c;
+            animation: spin 1s ease-in-out infinite;
+        }
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .empty-state {
+            padding: 40px;
+            text-align: center;
+            color: #999;
+            font-size: 1.1rem;
+        }
+
+        body, html {
+            height: 100%;
+            overflow-y: auto;
+        }
+        /* header with export */
+        .tab-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin: 10px 0 0 0;
+        }
+        
+        /* FleetView specific styling */
+        .fleetview-badge {
+            display: inline-block;
+            background: #b91c1c;
+            color: white;
+            font-size: 0.7rem;
+            padding: 2px 8px;
+            border-radius: 40px;
+            margin-left: 8px;
+            font-weight: 500;
+        }
+    </style>
+</head>
+<body>
+    <!-- Sidebar -->
+    <div class="sidebar" id="sidebar">
+        <div class="sidebar-toggle" id="sidebarToggle">
+            <span>☰</span>
+        </div>
+        <div class="sidebar-content">
+            <div class="sidebar-item">
+                <h3><span>📂</span> Upload</h3>
+                <button class="upload-btn-sidebar" id="uploadButton">
+                    <span>📤</span> Select Excel
+                </button>
+                <input type="file" id="fileInput" accept=".xls,.xlsx" style="display: none;">
+            </div>
+            
+            <div class="sidebar-item">
+                <h3><span>📅</span> Date Range</h3>
+                <div class="filter-group">
+                    <label>Start Date</label>
+                    <input type="date" id="startDate">
+                </div>
+                <div class="filter-group">
+                    <label>End Date</label>
+                    <input type="date" id="endDate">
+                </div>
+            </div>
+
+            <!-- Plant Multi Select -->
+            <div class="sidebar-item" id="plantFilterSection" style="display: none;">
+                <h3><span>🌱</span> Plants</h3>
+                <div class="plant-select-actions">
+                    <button id="selectAllPlants">Select All</button>
+                    <button id="deselectAllPlants">Clear</button>
+                </div>
+                <div class="plant-select-container" id="plantCheckboxContainer"></div>
+            </div>
+            
+            <div class="sidebar-item" id="truckFilterSection" style="display: none;">
+                <h3><span>🚛</span> Truck Type</h3>
+                <div class="truck-filter">
+                    <button class="truck-filter-btn active" data-type="all">All</button>
+                    <button class="truck-filter-btn" data-type="small">Small</button>
+                    <button class="truck-filter-btn" data-type="big">Big</button>
+                </div>
+            </div>
+
+            <div class="filter-actions">
+                <button class="btn-primary" id="applyFilter">Apply Filters</button>
+                <button class="btn-secondary" id="resetFilter">Reset</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Container -->
+    <div class="container" id="container">
+        <!-- Header -->
+        <div class="header">
+            <div class="title-section">
+                <h1>🚚 FleetView <span class="fleetview-badge">Analytics</span></h1>
+                <div class="subtitle">Truck & Volume Analysis per Plant</div>
+            </div>
+        </div>
+
+        <!-- File info & reset -->
+        <div id="fileInfo" class="file-info" style="display: none;">
+            <span class="file-name" id="fileNameDisplay"></span>
+            <span class="badge" id="rowCountDisplay">0 rows</span>
+            <button class="reset-btn" id="resetBtn">↻ Reset</button>
+        </div>
+
+        <!-- Summary cards -->
+        <div class="summary-cards" id="summaryCards" style="display: none;">
+            <div class="card"><span class="label">Total Plants</span><span class="value" id="totalPlants">0</span></div>
+            <div class="card"><span class="label">Total Volume</span><span class="value" id="totalVolume">0</span></div>
+            <div class="card"><span class="label">Total Trucks</span><span class="value" id="totalTrucks">0</span></div>
+            <div class="card"><span class="label">Total DP No</span><span class="value" id="totalDpNo">0</span></div>
+        </div>
+
+        <!-- Tabs Container -->
+        <div class="tabs-container" id="tabsSection" style="display: none;">
+            <div class="tabs">
+                <div class="tab active" id="tabTruck">🚛 Trucks per Day</div>
+                <div class="tab" id="tabVolume">📦 Volume per Day</div>
+                <div class="tab" id="tabLoadHour">⚡ Loads per Hour</div>
+                <div class="tab" id="tabVolumeHour">⏰ Volume per Hour</div>
+            </div>
+        </div>
+
+        <!-- Trucks per Day area + export button -->
+        <div id="truckArea" style="display: none;">
+            <div class="tab-header">
+                <div></div>
+                <button class="export-btn" id="exportTruckBtn"><span>📥</span> Export Trucks per Day to Excel</button>
+            </div>
+            <div id="truckTableContainer" class="table-wrapper"></div>
+            <div id="truckDetailContainer" class="detail-table-wrapper"></div>
+        </div>
+        
+        <!-- Volume per Day area + export button -->
+        <div id="volumeArea" style="display: none;">
+            <div class="tab-header">
+                <div></div>
+                <button class="export-btn" id="exportVolumeBtn"><span>📥</span> Export Volume per Day to Excel</button>
+            </div>
+            <div id="volumeTableContainer" class="table-wrapper"></div>
+        </div>
+
+        <!-- Loads per Hour area + export button -->
+        <div id="loadHourArea" style="display: none;">
+            <div class="tab-header">
+                <div></div>
+                <button class="export-btn" id="exportLoadHourBtn"><span>📥</span> Export Loads per Hour to Excel</button>
+            </div>
+            <div id="loadHourTableContainer" class="table-wrapper"></div>
+        </div>
+
+        <!-- Volume per Hour area + export button -->
+        <div id="volumeHourArea" style="display: none;">
+            <div class="tab-header">
+                <div></div>
+                <button class="export-btn" id="exportVolumeHourBtn"><span>📥</span> Export Volume per Hour to Excel</button>
+            </div>
+            <div id="volumeHourTableContainer" class="table-wrapper"></div>
+        </div>
+    </div>
+
+<script>
+(function() {
+    // DOM elements
+    const sidebar = document.getElementById('sidebar');
+    const sidebarToggle = document.getElementById('sidebarToggle');
+    const container = document.getElementById('container');
+    const uploadButton = document.getElementById('uploadButton');
+    const fileInput = document.getElementById('fileInput');
+    const fileInfo = document.getElementById('fileInfo');
+    const fileNameSpan = document.getElementById('fileNameDisplay');
+    const rowCountSpan = document.getElementById('rowCountDisplay');
+    const resetBtn = document.getElementById('resetBtn');
+    const summaryCards = document.getElementById('summaryCards');
+    const tabsSection = document.getElementById('tabsSection');
+    
+    const tabTruck = document.getElementById('tabTruck');
+    const tabVolume = document.getElementById('tabVolume');
+    const tabLoadHour = document.getElementById('tabLoadHour');
+    const tabVolumeHour = document.getElementById('tabVolumeHour');
+    
+    // Area containers
+    const truckArea = document.getElementById('truckArea');
+    const volumeArea = document.getElementById('volumeArea');
+    const loadHourArea = document.getElementById('loadHourArea');
+    const volumeHourArea = document.getElementById('volumeHourArea');
+    
+    // Table containers
+    const truckContainer = document.getElementById('truckTableContainer');
+    const truckDetailContainer = document.getElementById('truckDetailContainer');
+    const volumeContainer = document.getElementById('volumeTableContainer');
+    const loadHourContainer = document.getElementById('loadHourTableContainer');
+    const volumeHourContainer = document.getElementById('volumeHourTableContainer');
+    
+    // Export buttons
+    const exportTruckBtn = document.getElementById('exportTruckBtn');
+    const exportVolumeBtn = document.getElementById('exportVolumeBtn');
+    const exportLoadHourBtn = document.getElementById('exportLoadHourBtn');
+    const exportVolumeHourBtn = document.getElementById('exportVolumeHourBtn');
+    
+    const totalPlantsSpan = document.getElementById('totalPlants');
+    const totalVolumeSpan = document.getElementById('totalVolume');
+    const totalTrucksSpan = document.getElementById('totalTrucks');
+    const totalDpNoSpan = document.getElementById('totalDpNo');
+    
+    const startDateInput = document.getElementById('startDate');
+    const endDateInput = document.getElementById('endDate');
+    const applyFilterBtn = document.getElementById('applyFilter');
+    const resetFilterBtn = document.getElementById('resetFilter');
+    const truckFilterSection = document.getElementById('truckFilterSection');
+    const truckFilterBtns = document.querySelectorAll('.truck-filter-btn');
+    const plantFilterSection = document.getElementById('plantFilterSection');
+    const plantCheckboxContainer = document.getElementById('plantCheckboxContainer');
+    const selectAllPlants = document.getElementById('selectAllPlants');
+    const deselectAllPlants = document.getElementById('deselectAllPlants');
+
+    // Data storage
+    let rawData = [];
+    let uniquePlants = new Set();
+    let uniqueDates = new Set();
+    
+    let filteredData = [];
+    let filteredPlants = new Set();
+    let filteredDates = new Set();
+
+    // Maps
+    let truckSetMap = new Map();           // key "plant|date" → count of unique trucks
+    let volumeMap = new Map();             // key "plant|date" → total volume
+    let volumeHourMap = new Map();         // key "plant|hour" → total volume
+    let loadHourMap = new Map();           // key "plant|hour" → count of DP No
+    
+    // For storing truck lists per plant-date (detail)
+    let truckDetailMap = new Map();        // key "plant|date" → Set of truck numbers
+    
+    let truckTypeMap = new Map(); // truckNo → 'small' or 'big' (based on MPB prefix)
+    let totalVolume = 0;
+    
+    let currentTruckFilter = 'all';
+    let selectedPlants = new Set();
+    let activeTab = 'truck';
+
+    // Helper Functions
+    function formatNumber(num) {
+        if (num === undefined || num === null) return '0';
+        return num.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    }
+    function formatFloat(num) {
+        if (num === undefined || num === null) return '0';
+        return num.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    }
+
+    // Sidebar toggle
+    sidebarToggle.addEventListener('click', () => {
+        sidebar.classList.toggle('expanded');
+        container.classList.toggle('sidebar-open');
+    });
+
+    // Upload
+    uploadButton.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', (e) => {
+        if (e.target.files.length > 0) handleFile(e.target.files[0]);
+    });
+    resetBtn.addEventListener('click', resetUI);
+    applyFilterBtn.addEventListener('click', applyAllFilters);
+    resetFilterBtn.addEventListener('click', resetFilter);
+
+    // Truck filter buttons - Small and Big only
+    truckFilterBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+            truckFilterBtns.forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            currentTruckFilter = btn.dataset.type; // 'all', 'small', or 'big'
+            applyAllFilters();
+        });
+    });
+
+    // Tab switching
+    function switchTab(tabId) {
+        // Hide all areas
+        truckArea.style.display = 'none';
+        volumeArea.style.display = 'none';
+        loadHourArea.style.display = 'none';
+        volumeHourArea.style.display = 'none';
+        
+        tabTruck.classList.remove('active');
+        tabVolume.classList.remove('active');
+        tabLoadHour.classList.remove('active');
+        tabVolumeHour.classList.remove('active');
+        
+        activeTab = tabId;
+        switch(tabId) {
+            case 'truck': 
+                tabTruck.classList.add('active'); 
+                truckArea.style.display = 'block'; 
+                renderTruckTable(); 
+                renderTruckDetailMatrix(); 
+                break;
+            case 'volume': 
+                tabVolume.classList.add('active'); 
+                volumeArea.style.display = 'block'; 
+                renderVolumeTable(); 
+                break;
+            case 'loadHour': 
+                tabLoadHour.classList.add('active'); 
+                loadHourArea.style.display = 'block'; 
+                renderLoadHourTable(); 
+                break;
+            case 'volumeHour': 
+                tabVolumeHour.classList.add('active'); 
+                volumeHourArea.style.display = 'block'; 
+                renderVolumeHourTable(); 
+                break;
+        }
+    }
+    tabTruck.addEventListener('click', () => switchTab('truck'));
+    tabVolume.addEventListener('click', () => switchTab('volume'));
+    tabLoadHour.addEventListener('click', () => switchTab('loadHour'));
+    tabVolumeHour.addEventListener('click', () => switchTab('volumeHour'));
+
+    // Plant multi select actions
+    selectAllPlants.addEventListener('click', () => {
+        document.querySelectorAll('.plant-checkbox').forEach(cb => cb.checked = true);
+    });
+    deselectAllPlants.addEventListener('click', () => {
+        document.querySelectorAll('.plant-checkbox').forEach(cb => cb.checked = false);
+    });
+
+    // Core processing
+    function handleFile(file) {
+        if (!file.name.match(/\.(xls|xlsx)$/i)) {
+            alert('Please select an Excel file (.xls or .xlsx)');
+            return;
+        }
+        uploadButton.innerHTML = '<span class="loading"></span> Processing...';
+        uploadButton.disabled = true;
+
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            try {
+                const data = new Uint8Array(e.target.result);
+                const workbook = XLSX.read(data, { type: 'array' });
+                const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+                const rows = XLSX.utils.sheet_to_json(firstSheet, { header: 1, defval: '' });
+                processRows(rows);
+                updateUI(file.name);
+            } catch (err) {
+                console.error(err);
+                alert('Failed to read file. Check format or console.');
+            } finally {
+                uploadButton.innerHTML = '<span>📤</span> Select Excel';
+                uploadButton.disabled = false;
+            }
+        };
+        reader.readAsArrayBuffer(file);
+    }
+
+    function processRows(rows) {
+        rawData = []; uniquePlants.clear(); uniqueDates.clear(); 
+        truckTypeMap.clear(); totalVolume = 0;
+        if (rows.length < 2) return;
+
+        const header = rows[0].map(cell => String(cell).trim().toLowerCase());
+        const plantIdx = header.findIndex(h => h === 'plant name');
+        const truckNoIdx = header.findIndex(h => h === 'truck no');
+        const dateIdx = header.findIndex(h => h === 'dp date');
+        const timeIdx = header.findIndex(h => h === 'dp time');
+        const dpNoIdx = header.findIndex(h => h === 'dp no');
+        const qtyIdx = header.findIndex(h => h === 'qty');
+        if (plantIdx === -1 || truckNoIdx === -1 || dateIdx === -1 || timeIdx === -1 || dpNoIdx === -1 || qtyIdx === -1) {
+            alert(`Incomplete columns. Required: 'Plant Name', 'Truck No', 'DP Date', 'DP Time', 'DP No', 'QTY'.`);
+            return;
+        }
+
+        for (let i=1; i<rows.length; i++) {
+            const row = rows[i]; if (!row) continue;
+            const plant = row[plantIdx] ? String(row[plantIdx]).trim() : '';
+            const truckNo = row[truckNoIdx] ? String(row[truckNoIdx]).trim() : '';
+            const rawDate = row[dateIdx]; const rawTime = row[timeIdx];
+            const dpNo = row[dpNoIdx] ? String(row[dpNoIdx]).trim() : '';
+            const qty = parseFloat(row[qtyIdx]) || 0;
+            if (!plant || !truckNo || !rawDate || !rawTime || !dpNo) continue;
+            const dateStr = parseDate(rawDate); if (!dateStr) continue;
+            const hour = getHourFromTime(rawTime); if (hour === null) continue;
+            const item = { plant, truckNo, date: dateStr, time: rawTime, dpNo, hour, qty };
+            rawData.push(item);
+            
+            // Determine truck type: 'small' if starts with 'MPB', otherwise 'big'
+            if (!truckTypeMap.has(truckNo)) {
+                const truckType = truckNo.startsWith('MPB') ? 'small' : 'big';
+                truckTypeMap.set(truckNo, truckType);
+            }
+            
+            uniquePlants.add(plant);
+            uniqueDates.add(dateStr);
+            totalVolume += qty;
+        }
+        filteredData = [...rawData];
+        filteredPlants = new Set(uniquePlants);
+        filteredDates = new Set(uniqueDates);
+        rebuildMaps(filteredData);
+        renderPlantCheckboxes();
+    }
+
+    function renderPlantCheckboxes() {
+        let html = '';
+        const plants = Array.from(uniquePlants).sort();
+        plants.forEach(p => {
+            html += `<div class="plant-select-item"><input type="checkbox" class="plant-checkbox" value="${p}" checked> ${p}</div>`;
+        });
+        plantCheckboxContainer.innerHTML = html;
+        plantFilterSection.style.display = 'block';
+    }
+
+    function rebuildMaps(data) {
+        const tempTruckSet = new Map();
+        const tempVol = new Map();
+        const tempVolHour = new Map();
+        const tempLoad = new Map();
+        const tempTruckDetail = new Map(); // for details
+        
+        for (let item of data) {
+            const dateKey = `${item.plant}||${item.date}`;
+            const hourKey = `${item.plant}||${item.hour}`;
+            
+            if (!tempTruckSet.has(dateKey)) tempTruckSet.set(dateKey, new Set());
+            tempTruckSet.get(dateKey).add(item.truckNo);
+            
+            // Detail map
+            if (!tempTruckDetail.has(dateKey)) tempTruckDetail.set(dateKey, new Set());
+            tempTruckDetail.get(dateKey).add(item.truckNo);
+            
+            tempVol.set(dateKey, (tempVol.get(dateKey)||0) + item.qty);
+            tempVolHour.set(hourKey, (tempVolHour.get(hourKey)||0) + item.qty);
+            tempLoad.set(hourKey, (tempLoad.get(hourKey)||0) + 1);
+        }
+        
+        truckSetMap.clear();
+        for (let [k, s] of tempTruckSet) truckSetMap.set(k, s.size);
+        
+        truckDetailMap.clear();
+        for (let [k, s] of tempTruckDetail) truckDetailMap.set(k, new Set(s)); // store Set
+        
+        volumeMap = tempVol;
+        volumeHourMap = tempVolHour;
+        loadHourMap = tempLoad;
+    }
+
+    function parseDate(dateVal) {
+        if (!dateVal && dateVal !== 0) return null;
+        if (typeof dateVal === 'number') {
+            try { let d = XLSX.SSF.parse_date_code(dateVal); if (d) return `${d.y}-${String(d.m).padStart(2,'0')}-${String(d.d).padStart(2,'0')}`; } catch(e){}
+        }
+        if (typeof dateVal === 'string') {
+            let d = new Date(dateVal); if (!isNaN(d.getTime())) return d.toISOString().split('T')[0];
+            let parts = dateVal.split(/[\/\-\.]/);
+            if (parts.length === 3) {
+                let day = parts[0].padStart(2,'0'), month = parts[1].padStart(2,'0'), year = parts[2].length===2?'20'+parts[2]:parts[2];
+                return `${year}-${month}-${day}`;
+            }
+        }
+        return null;
+    }
+    function getHourFromTime(timeVal) {
+        if (!timeVal && timeVal!==0) return null;
+        if (typeof timeVal === 'number') { let totalSec = Math.round(timeVal*24*3600); return Math.floor(totalSec/3600); }
+        let str = String(timeVal).trim().split(':')[0];
+        return parseInt(str,10)||0;
+    }
+
+    // Filters: date + plant + truck type (small/big)
+    function applyAllFilters() {
+        selectedPlants.clear();
+        document.querySelectorAll('.plant-checkbox:checked').forEach(cb => selectedPlants.add(cb.value));
+        if (selectedPlants.size === 0) {
+            uniquePlants.forEach(p => selectedPlants.add(p));
+        }
+
+        const start = startDateInput.value;
+        const end = endDateInput.value;
+        
+        filteredData = rawData.filter(item => {
+            if (!selectedPlants.has(item.plant)) return false;
+            if (start && item.date < start) return false;
+            if (end && item.date > end) return false;
+            return true;
+        });
+
+        // Apply truck type filter (small or big)
+        if (currentTruckFilter !== 'all') {
+            filteredData = filteredData.filter(item => {
+                const truckType = truckTypeMap.get(item.truckNo);
+                return truckType === currentTruckFilter; // 'small' or 'big'
+            });
+        }
+
+        filteredPlants.clear(); filteredDates.clear();
+        filteredData.forEach(item => {
+            filteredPlants.add(item.plant);
+            filteredDates.add(item.date);
+        });
+
+        rebuildMaps(filteredData);
+        updateSummaryAfterFilter(filteredData);
+        switchTab(activeTab);
+    }
+
+    function resetFilter() {
+        startDateInput.value = ''; endDateInput.value = '';
+        document.querySelectorAll('.plant-checkbox').forEach(cb => cb.checked = true);
+        currentTruckFilter = 'all';
+        truckFilterBtns.forEach(b => { 
+            b.classList.remove('active'); 
+            if(b.dataset.type === 'all') b.classList.add('active'); 
+        });
+        applyAllFilters();
+    }
+
+    function updateSummaryAfterFilter(data) {
+        totalPlantsSpan.textContent = filteredPlants.size;
+        let vol = data.reduce((sum, i) => sum + i.qty, 0);
+        totalVolumeSpan.textContent = formatFloat(vol);
+        
+        let truckCount = 0;
+        for (let v of truckSetMap.values()) truckCount += v;
+        totalTrucksSpan.textContent = formatNumber(truckCount);
+        
+        totalDpNoSpan.textContent = formatNumber(data.length);
+    }
+
+    // Highlight for volume: red <50, yellow 50-150, green >150
+    function getVolumeHighlightClass(value) {
+        if (value < 50) return 'highlight-red';
+        else if (value <= 150) return 'highlight-yellow';
+        else return 'highlight-green';
+    }
+
+    // Highlight for loads per hour: green >=3, yellow =2, red =1
+    function getLoadHighlightClass(value) {
+        if (value >= 3) return 'load-highlight-green';
+        else if (value === 2) return 'load-highlight-yellow';
+        else if (value === 1) return 'load-highlight-red';
+        else return '';
+    }
+
+    // Check if date filter has range
+    function hasDateRange() {
+        return startDateInput.value && endDateInput.value && startDateInput.value !== endDateInput.value;
+    }
+
+    // Render Trucks per Day (summary table)
+    function renderTruckTable() {
+        if (filteredPlants.size===0) { truckContainer.innerHTML='<div class="empty-state">No data available</div>'; return; }
+        let plants = Array.from(filteredPlants).sort();
+        let dates = Array.from(filteredDates).sort();
+        let showAvg = hasDateRange();
+        
+        let html = `<table><thead><tr><th>Plant</th>`;
+        dates.forEach(d => html+=`<th>${d}</th>`);
+        html+=`<th>Total Trucks</th>`;
+        if (showAvg) html+=`<th>Avg Trucks/Day</th>`;
+        html+=`</tr></thead><tbody>`;
+        
+        for (let p of plants) {
+            let rowTotal = 0;
+            let countDays = 0;
+            let rowValues = dates.map(d => {
+                let cnt = truckSetMap.get(`${p}||${d}`) || 0;
+                if (cnt > 0) countDays++;
+                rowTotal += cnt;
+                return cnt;
+            });
+            html+=`<tr><td>${p}</td>`;
+            for (let i=0; i<dates.length; i++) {
+                let cnt = rowValues[i];
+                html+=`<td>${formatNumber(cnt)}</td>`;
+            }
+            html+=`<td><strong>${formatNumber(rowTotal)}</strong></td>`;
+            if (showAvg) {
+                let avg = countDays > 0 ? rowTotal / countDays : 0;
+                html+=`<td><strong>${formatFloat(avg)}</strong></td>`;
+            }
+            html+=`</tr>`;
+        }
+        
+        // Total row
+        html += `<tr class="total-row"><td><strong>TOTAL</strong></td>`;
+        let grandTotal = 0;
+        for (let d of dates) {
+            let dayTotal = 0;
+            for (let p of plants) {
+                dayTotal += truckSetMap.get(`${p}||${d}`) || 0;
+            }
+            grandTotal += dayTotal;
+            html += `<td><strong>${formatNumber(dayTotal)}</strong></td>`;
+        }
+        html += `<td><strong>${formatNumber(grandTotal)}</strong></td>`;
+        if (showAvg) {
+            let overallAvg = grandTotal / dates.length;
+            html += `<td><strong>${formatFloat(overallAvg)}</strong></td>`;
+        }
+        html += `</tr></tbody></table>`;
+        truckContainer.innerHTML = html;
+    }
+
+    // Render Detail Data in Matrix format (Plant x Date, showing Truck No list)
+    function renderTruckDetailMatrix() {
+        if (filteredData.length === 0) {
+            truckDetailContainer.innerHTML = '<div class="empty-state">No detail data available</div>';
+            return;
+        }
+        
+        let plants = Array.from(filteredPlants).sort();
+        let dates = Array.from(filteredDates).sort();
+        
+        let html = `
+            <div style="padding: 10px 16px; background: #fafafa; border-bottom: 1px solid #e0e0e0;">
+                <strong>📋 Truck List per Plant per Date</strong>
+            </div>
+            <table class="detail-table">
+                <thead>
+                    <tr>
+                        <th>Plant Name</th>
+        `;
+        
+        dates.forEach(d => {
+            html += `<th>${d}</th>`;
+        });
+        html += `</tr></thead><tbody>`;
+        
+        for (let p of plants) {
+            html += `<tr><td><strong>${p}</strong></td>`;
+            
+            for (let d of dates) {
+                let key = `${p}||${d}`;
+                let truckSet = truckDetailMap.get(key);
+                
+                if (truckSet && truckSet.size > 0) {
+                    let truckList = Array.from(truckSet).sort();
+                    let truckText = truckList.join('\n');
+                    html += `<td style="white-space: pre-line;">${truckText}</td>`;
+                } else {
+                    html += `<td></td>`;
+                }
+            }
+            
+            html += `</tr>`;
+        }
+        
+        html += `</tbody></table>`;
+        truckDetailContainer.innerHTML = html;
+    }
+
+    // Volume per Day
+    function renderVolumeTable() {
+        if (filteredPlants.size===0) { volumeContainer.innerHTML='<div class="empty-state">No data available</div>'; return; }
+        let plants = Array.from(filteredPlants).sort();
+        let dates = Array.from(filteredDates).sort();
+        let showAvg = hasDateRange();
+        
+        let html = `<table><thead><tr><th>Plant</th>`;
+        dates.forEach(d => html+=`<th>${d}</th>`);
+        html+=`<th>Total Volume</th>`;
+        if (showAvg) html+=`<th>Avg Volume</th>`;
+        html+=`</tr></thead><tbody>`;
+        
+        for (let p of plants) {
+            let rowTotal = 0;
+            let countDays = 0;
+            let rowValues = dates.map(d => {
+                let val = volumeMap.get(`${p}||${d}`) || 0;
+                if (val > 0) countDays++;
+                rowTotal += val;
+                return val;
+            });
+            html+=`<tr><td>${p}</td>`;
+            for (let i=0; i<dates.length; i++) {
+                let val = rowValues[i];
+                let cls = getVolumeHighlightClass(val);
+                html+=`<td class="${cls}">${formatFloat(val)}</td>`;
+            }
+            html+=`<td><strong>${formatFloat(rowTotal)}</strong></td>`;
+            if (showAvg) {
+                let avg = countDays > 0 ? rowTotal / countDays : 0;
+                html+=`<td><strong>${formatFloat(avg)}</strong></td>`;
+            }
+            html+=`</tr>`;
+        }
+        
+        // Total row
+        html += `<tr class="total-row"><td><strong>TOTAL</strong></td>`;
+        let grandTotal = 0;
+        for (let d of dates) {
+            let dayTotal = 0;
+            for (let p of plants) {
+                dayTotal += volumeMap.get(`${p}||${d}`) || 0;
+            }
+            grandTotal += dayTotal;
+            html += `<td><strong>${formatFloat(dayTotal)}</strong></td>`;
+        }
+        html += `<td><strong>${formatFloat(grandTotal)}</strong></td>`;
+        if (showAvg) {
+            let overallAvg = grandTotal / dates.length;
+            html += `<td><strong>${formatFloat(overallAvg)}</strong></td>`;
+        }
+        html += `</tr></tbody></table>`;
+        volumeContainer.innerHTML = html;
+    }
+
+    // Volume per Hour
+    function renderVolumeHourTable() {
+        if (filteredPlants.size===0) { volumeHourContainer.innerHTML='<div class="empty-state">No data available</div>'; return; }
+        let plants = Array.from(filteredPlants).sort();
+        let hours = Array.from({length:24},(_,i)=>i);
+        let showAvg = hasDateRange();
+        
+        let html = `<table><thead><tr><th>Plant</th>`;
+        hours.forEach(h => html+=`<th>Hour ${String(h).padStart(2,'0')}:00</th>`);
+        html+=`<th>Total Volume</th>`;
+        if (showAvg) html+=`<th>Avg Volume/Hour</th>`;
+        html+=`</tr></thead><tbody>`;
+        
+        for (let p of plants) {
+            let rowTotal = 0;
+            let countHours = 0;
+            let rowValues = hours.map(h => {
+                let val = volumeHourMap.get(`${p}||${h}`) || 0;
+                if (val > 0) countHours++;
+                rowTotal += val;
+                return val;
+            });
+            html+=`<tr><td>${p}</td>`;
+            for (let i=0; i<hours.length; i++) {
+                let val = rowValues[i];
+                html+=`<td>${formatFloat(val)}</td>`;
+            }
+            html+=`<td><strong>${formatFloat(rowTotal)}</strong></td>`;
+            if (showAvg) {
+                let avg = countHours > 0 ? rowTotal / countHours : 0;
+                html+=`<td><strong>${formatFloat(avg)}</strong></td>`;
+            }
+            html+=`</tr>`;
+        }
+        
+        // Total row
+        html += `<tr class="total-row"><td><strong>TOTAL</strong></td>`;
+        let grandTotal = 0;
+        for (let h of hours) {
+            let hourTotal = 0;
+            for (let p of plants) {
+                hourTotal += volumeHourMap.get(`${p}||${h}`) || 0;
+            }
+            grandTotal += hourTotal;
+            html += `<td><strong>${formatFloat(hourTotal)}</strong></td>`;
+        }
+        html += `<td><strong>${formatFloat(grandTotal)}</strong></td>`;
+        if (showAvg) {
+            let overallAvg = grandTotal / hours.length;
+            html += `<td><strong>${formatFloat(overallAvg)}</strong></td>`;
+        }
+        html += `</tr></tbody></table>`;
+        volumeHourContainer.innerHTML = html;
+    }
+
+    // Loads per Hour
+    function renderLoadHourTable() {
+        if (filteredPlants.size===0) { loadHourContainer.innerHTML='<div class="empty-state">No data available</div>'; return; }
+        let plants = Array.from(filteredPlants).sort();
+        let hours = Array.from({length:24},(_,i)=>i);
+        let showAvg = hasDateRange();
+        
+        let html = `<table><thead><tr><th>Plant</th>`;
+        hours.forEach(h => html+=`<th>Hour ${String(h).padStart(2,'0')}:00</th>`);
+        html+=`<th>Total Loads</th>`;
+        if (showAvg) html+=`<th>Avg Loads/Hour</th>`;
+        html+=`</tr></thead><tbody>`;
+        
+        for (let p of plants) {
+            let rowTotal = 0;
+            let countHours = 0;
+            let rowValues = hours.map(h => {
+                let val = loadHourMap.get(`${p}||${h}`) || 0;
+                if (val > 0) countHours++;
+                rowTotal += val;
+                return val;
+            });
+            html+=`<tr><td>${p}</td>`;
+            for (let i=0; i<hours.length; i++) {
+                let val = rowValues[i];
+                let cls = getLoadHighlightClass(val);
+                html+=`<td class="${cls}">${formatNumber(val)}</td>`;
+            }
+            html+=`<td><strong>${formatNumber(rowTotal)}</strong></td>`;
+            if (showAvg) {
+                let avg = countHours > 0 ? rowTotal / countHours : 0;
+                html+=`<td><strong>${formatFloat(avg)}</strong></td>`;
+            }
+            html+=`</tr>`;
+        }
+        
+        // Total row
+        html += `<tr class="total-row"><td><strong>TOTAL</strong></td>`;
+        let grandTotal = 0;
+        for (let h of hours) {
+            let hourTotal = 0;
+            for (let p of plants) {
+                hourTotal += loadHourMap.get(`${p}||${h}`) || 0;
+            }
+            grandTotal += hourTotal;
+            html += `<td><strong>${formatNumber(hourTotal)}</strong></td>`;
+        }
+        html += `<td><strong>${formatNumber(grandTotal)}</strong></td>`;
+        if (showAvg) {
+            let overallAvg = grandTotal / hours.length;
+            html += `<td><strong>${formatFloat(overallAvg)}</strong></td>`;
+        }
+        html += `</tr></tbody></table>`;
+        loadHourContainer.innerHTML = html;
+    }
+
+    // Export to Excel function
+    function exportToExcel(type) {
+        if (filteredPlants.size === 0) {
+            alert('No data to export.');
+            return;
+        }
+
+        let wb = XLSX.utils.book_new();
+        let filename = '';
+
+        if (type === 'truck') {
+            // Trucks per Day: sheet1 = summary, sheet2 = detail
+            filename = 'FleetView_Trucks_per_Day.xlsx';
+            
+            // Sheet 1: summary trucks per day
+            let plants = Array.from(filteredPlants).sort();
+            let dates = Array.from(filteredDates).sort();
+            let showAvg = hasDateRange();
+            
+            let wsData1 = [];
+            // Header
+            let header1 = ['Plant', ...dates];
+            if (showAvg) header1.push('Total Trucks', 'Avg Trucks/Day');
+            else header1.push('Total Trucks');
+            wsData1.push(header1);
+            
+            // Data rows per plant
+            for (let p of plants) {
+                let row = [p];
+                let rowTotal = 0;
+                let countDays = 0;
+                for (let d of dates) {
+                    let cnt = truckSetMap.get(`${p}||${d}`) || 0;
+                    if (cnt > 0) countDays++;
+                    rowTotal += cnt;
+                    row.push(cnt);
+                }
+                if (showAvg) {
+                    let avg = countDays > 0 ? rowTotal / countDays : 0;
+                    row.push(rowTotal, avg);
+                } else {
+                    row.push(rowTotal);
+                }
+                wsData1.push(row);
+            }
+            // Total row
+            let totalRow = ['TOTAL'];
+            let grandTotal = 0;
+            for (let d of dates) {
+                let dayTotal = 0;
+                for (let p of plants) {
+                    dayTotal += truckSetMap.get(`${p}||${d}`) || 0;
+                }
+                grandTotal += dayTotal;
+                totalRow.push(dayTotal);
+            }
+            if (showAvg) {
+                let overallAvg = grandTotal / dates.length;
+                totalRow.push(grandTotal, overallAvg);
+            } else {
+                totalRow.push(grandTotal);
+            }
+            wsData1.push(totalRow);
+            
+            let ws1 = XLSX.utils.aoa_to_sheet(wsData1);
+            XLSX.utils.book_append_sheet(wb, ws1, 'Truck Summary');
+            
+            // Sheet 2: detail truck list
+            let wsData2 = [];
+            let header2 = ['Plant', ...dates];
+            wsData2.push(header2);
+            
+            for (let p of plants) {
+                let row = [p];
+                for (let d of dates) {
+                    let key = `${p}||${d}`;
+                    let truckSet = truckDetailMap.get(key);
+                    if (truckSet && truckSet.size > 0) {
+                        let truckList = Array.from(truckSet).sort().join(', ');
+                        row.push(truckList);
+                    } else {
+                        row.push('');
+                    }
+                }
+                wsData2.push(row);
+            }
+            let ws2 = XLSX.utils.aoa_to_sheet(wsData2);
+            XLSX.utils.book_append_sheet(wb, ws2, 'Truck Details');
+            
+        } else if (type === 'volume') {
+            filename = 'FleetView_Volume_per_Day.xlsx';
+            let plants = Array.from(filteredPlants).sort();
+            let dates = Array.from(filteredDates).sort();
+            let showAvg = hasDateRange();
+            
+            let wsData = [];
+            let header = ['Plant', ...dates];
+            if (showAvg) header.push('Total Volume', 'Avg Volume');
+            else header.push('Total Volume');
+            wsData.push(header);
+            
+            for (let p of plants) {
+                let row = [p];
+                let rowTotal = 0;
+                let countDays = 0;
+                for (let d of dates) {
+                    let val = volumeMap.get(`${p}||${d}`) || 0;
+                    if (val > 0) countDays++;
+                    rowTotal += val;
+                    row.push(val);
+                }
+                if (showAvg) {
+                    let avg = countDays > 0 ? rowTotal / countDays : 0;
+                    row.push(rowTotal, avg);
+                } else {
+                    row.push(rowTotal);
+                }
+                wsData.push(row);
+            }
+            // Total
+            let totalRow = ['TOTAL'];
+            let grandTotal = 0;
+            for (let d of dates) {
+                let dayTotal = 0;
+                for (let p of plants) {
+                    dayTotal += volumeMap.get(`${p}||${d}`) || 0;
+                }
+                grandTotal += dayTotal;
+                totalRow.push(dayTotal);
+            }
+            if (showAvg) {
+                let overallAvg = grandTotal / dates.length;
+                totalRow.push(grandTotal, overallAvg);
+            } else {
+                totalRow.push(grandTotal);
+            }
+            wsData.push(totalRow);
+            
+            let ws = XLSX.utils.aoa_to_sheet(wsData);
+            XLSX.utils.book_append_sheet(wb, ws, 'Volume per Day');
+            
+        } else if (type === 'loadHour') {
+            filename = 'FleetView_Loads_per_Hour.xlsx';
+            let plants = Array.from(filteredPlants).sort();
+            let hours = Array.from({length:24},(_,i)=>i);
+            let showAvg = hasDateRange();
+            
+            let wsData = [];
+            let header = ['Plant', ...hours.map(h => `Hour ${h}:00`)];
+            if (showAvg) header.push('Total Loads', 'Avg Loads/Hour');
+            else header.push('Total Loads');
+            wsData.push(header);
+            
+            for (let p of plants) {
+                let row = [p];
+                let rowTotal = 0;
+                let countHours = 0;
+                for (let h of hours) {
+                    let val = loadHourMap.get(`${p}||${h}`) || 0;
+                    if (val > 0) countHours++;
+                    rowTotal += val;
+                    row.push(val);
+                }
+                if (showAvg) {
+                    let avg = countHours > 0 ? rowTotal / countHours : 0;
+                    row.push(rowTotal, avg);
+                } else {
+                    row.push(rowTotal);
+                }
+                wsData.push(row);
+            }
+            // Total
+            let totalRow = ['TOTAL'];
+            let grandTotal = 0;
+            for (let h of hours) {
+                let hourTotal = 0;
+                for (let p of plants) {
+                    hourTotal += loadHourMap.get(`${p}||${h}`) || 0;
+                }
+                grandTotal += hourTotal;
+                totalRow.push(hourTotal);
+            }
+            if (showAvg) {
+                let overallAvg = grandTotal / hours.length;
+                totalRow.push(grandTotal, overallAvg);
+            } else {
+                totalRow.push(grandTotal);
+            }
+            wsData.push(totalRow);
+            
+            let ws = XLSX.utils.aoa_to_sheet(wsData);
+            XLSX.utils.book_append_sheet(wb, ws, 'Loads per Hour');
+            
+        } else if (type === 'volumeHour') {
+            filename = 'FleetView_Volume_per_Hour.xlsx';
+            let plants = Array.from(filteredPlants).sort();
+            let hours = Array.from({length:24},(_,i)=>i);
+            let showAvg = hasDateRange();
+            
+            let wsData = [];
+            let header = ['Plant', ...hours.map(h => `Hour ${h}:00`)];
+            if (showAvg) header.push('Total Volume', 'Avg Volume/Hour');
+            else header.push('Total Volume');
+            wsData.push(header);
+            
+            for (let p of plants) {
+                let row = [p];
+                let rowTotal = 0;
+                let countHours = 0;
+                for (let h of hours) {
+                    let val = volumeHourMap.get(`${p}||${h}`) || 0;
+                    if (val > 0) countHours++;
+                    rowTotal += val;
+                    row.push(val);
+                }
+                if (showAvg) {
+                    let avg = countHours > 0 ? rowTotal / countHours : 0;
+                    row.push(rowTotal, avg);
+                } else {
+                    row.push(rowTotal);
+                }
+                wsData.push(row);
+            }
+            // Total
+            let totalRow = ['TOTAL'];
+            let grandTotal = 0;
+            for (let h of hours) {
+                let hourTotal = 0;
+                for (let p of plants) {
+                    hourTotal += volumeHourMap.get(`${p}||${h}`) || 0;
+                }
+                grandTotal += hourTotal;
+                totalRow.push(hourTotal);
+            }
+            if (showAvg) {
+                let overallAvg = grandTotal / hours.length;
+                totalRow.push(grandTotal, overallAvg);
+            } else {
+                totalRow.push(grandTotal);
+            }
+            wsData.push(totalRow);
+            
+            let ws = XLSX.utils.aoa_to_sheet(wsData);
+            XLSX.utils.book_append_sheet(wb, ws, 'Volume per Hour');
+        }
+
+        XLSX.writeFile(wb, filename);
+    }
+
+    // Event listeners for export buttons
+    exportTruckBtn.addEventListener('click', () => exportToExcel('truck'));
+    exportVolumeBtn.addEventListener('click', () => exportToExcel('volume'));
+    exportLoadHourBtn.addEventListener('click', () => exportToExcel('loadHour'));
+    exportVolumeHourBtn.addEventListener('click', () => exportToExcel('volumeHour'));
+
+    function updateUI(fileName) {
+        fileInfo.style.display = 'flex';
+        fileNameSpan.textContent = fileName;
+        rowCountSpan.textContent = rawData.length + ' rows';
+        totalPlantsSpan.textContent = uniquePlants.size;
+        totalVolumeSpan.textContent = formatFloat(totalVolume);
+        
+        let truckCount = 0;
+        for (let v of truckSetMap.values()) truckCount += v;
+        totalTrucksSpan.textContent = formatNumber(truckCount);
+        
+        totalDpNoSpan.textContent = formatNumber(rawData.length);
+
+        summaryCards.style.display = 'flex';
+        tabsSection.style.display = 'flex';
+        truckFilterSection.style.display = 'block';
+
+        const dates = Array.from(uniqueDates).sort();
+        if (dates.length>0) {
+            startDateInput.min = dates[0]; startDateInput.max = dates[dates.length-1];
+            endDateInput.min = dates[0]; endDateInput.max = dates[dates.length-1];
+            startDateInput.value = dates[0];
+            endDateInput.value = dates[dates.length-1];
+        }
+        switchTab('truck');
+    }
+
+    function resetUI() {
+        fileInput.value = '';
+        fileInfo.style.display = 'none';
+        summaryCards.style.display = 'none';
+        tabsSection.style.display = 'none';
+        truckFilterSection.style.display = 'none';
+        plantFilterSection.style.display = 'none';
+        truckContainer.innerHTML = '';
+        truckDetailContainer.innerHTML = '';
+        volumeContainer.innerHTML = '';
+        loadHourContainer.innerHTML = '';
+        volumeHourContainer.innerHTML = '';
+        startDateInput.value = ''; endDateInput.value = '';
+        currentTruckFilter = 'all';
+        truckFilterBtns.forEach(b => { 
+            b.classList.remove('active'); 
+            if(b.dataset.type === 'all') b.classList.add('active'); 
+        });
+        rawData = []; uniquePlants.clear(); uniqueDates.clear(); filteredData = []; filteredPlants.clear(); filteredDates.clear();
+        truckSetMap.clear(); volumeMap.clear(); volumeHourMap.clear(); loadHourMap.clear(); truckTypeMap.clear(); totalVolume = 0;
+    }
+})();
+</script>
+</body>
+</html>
